@@ -1,0 +1,11 @@
+[package]
+name = "everydoc_extractous"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "everydoc_extractous"
+path = "src/main.rs"
+
+[dependencies]
+extractous = "0.3"

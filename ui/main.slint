@@ -1,0 +1,2828 @@
+import { LineEdit, ComboBox, CheckBox, ListView, ScrollView } from "std-widgets.slint";
+
+export struct SnippetData {
+    text: string,
+    is-keyword: bool,
+}
+
+export struct FileRow {
+    name: string,
+    name-segments: [SnippetData],
+    file-icon: image,
+    path: string,
+    path-segments: [SnippetData],
+    modified: string,
+    size: string,
+    snippet-segments: [SnippetData],
+}
+
+export struct LangOption {
+    code: string,
+    display: string,
+    selected: bool,
+}
+
+export struct ExtCommand {
+    extension: string,
+    command: string,
+}
+
+// ===== Translation strings (filled from ./lang/<code>.json at runtime) =====
+export global I18n {
+    in-out property <string> about_desc;
+    in-out property <string> about_ok;
+    in-out property <string> about_version;
+    in-out property <string> app_title;
+    in-out property <string> col_mtime;
+    in-out property <string> col_name;
+    in-out property <string> col_path;
+    in-out property <string> col_size;
+    in-out property <string> content_fail_title;
+    in-out property <string> custom_dir;
+    in-out property <string> date_end_error;
+    in-out property <string> date_end_ph;
+    in-out property <string> date_start_error;
+    in-out property <string> date_start_ph;
+    in-out property <string> drive_all;
+    in-out property <string> extractor_add;
+    in-out property <string> extractor_cancel;
+    in-out property <string> extractor_cmd_ph;
+    in-out property <string> extractor_desc;
+    in-out property <string> extractor_ext_label;
+    in-out property <string> extractor_ext_ph;
+    in-out property <string> extractor_ext_ph2;
+    in-out property <string> extractor_feat1;
+    in-out property <string> extractor_feat2;
+    in-out property <string> extractor_feat3;
+    in-out property <string> extractor_save;
+    in-out property <string> extractor_title;
+    in-out property <string> faillog_close;
+    in-out property <string> filter_content;
+    in-out property <string> filter_directory;
+    in-out property <string> filter_filename;
+    in-out property <string> filter_order;
+    in-out property <string> filter_path;
+    in-out property <string> filter_scope;
+    in-out property <string> filter_sort;
+    in-out property <string> filter_time;
+    in-out property <string> filter_to;
+    in-out property <string> filtered_suffix;
+    in-out property <string> history_clear;
+    in-out property <string> history_empty;
+    in-out property <string> indexed_count;
+    in-out property <string> init_failed;
+    in-out property <string> lang_applied;
+    in-out property <string> lang_cancel;
+    in-out property <string> lang_confirm;
+    in-out property <string> lang_open_folder;
+    in-out property <string> lang_title;
+    in-out property <string> settings_title;
+    in-out property <string> settings_current_language;
+    in-out property <string> menu_about;
+    in-out property <string> menu_extractor;
+    in-out property <string> menu_language;
+    in-out property <string> menu_new_window;
+    in-out property <string> menu_ocr;
+    in-out property <string> menu_stats;
+    in-out property <string> menu_syntax;
+    in-out property <string> ocr_cancel;
+    in-out property <string> ocr_confirm;
+    in-out property <string> ocr_hint;
+    in-out property <string> ocr_no_data;
+    in-out property <string> ocr_title;
+    in-out property <string> order_asc;
+    in-out property <string> order_desc;
+    in-out property <string> search_placeholder;
+    in-out property <string> search_result_status;
+    in-out property <string> sort_name;
+    in-out property <string> sort_path;
+    in-out property <string> sort_relevance;
+    in-out property <string> sort_size;
+    in-out property <string> sort_time;
+    in-out property <string> stats_copy;
+    in-out property <string> stats_desc;
+    in-out property <string> stats_open_faillog;
+    in-out property <string> stats_retry;
+    in-out property <string> stats_retry_busy;
+    in-out property <string> stats_title;
+    in-out property <string> status_dir;
+    in-out property <string> status_no_index;
+    in-out property <string> status_ready;
+    in-out property <string> syntax_body;
+    in-out property <string> syntax_title;
+    in-out property <string> time_1year;
+    in-out property <string> time_30days;
+    in-out property <string> time_7days;
+    in-out property <string> time_all;
+    in-out property <string> time_custom;
+    in-out property <string> time_today;
+}
+
+export component MainWindow inherits Window {
+    title: I18n.app_title;
+    default-font-family: "Microsoft YaHei UI";
+    icon: @image-url("../assets/app-256.png");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 800px;
+    min-height: 500px;
+    background: #1a1a28;
+
+    in-out property <[FileRow]> results;
+    in-out property <string> status-text: I18n.status_ready;
+    in-out property <string> sync-status: "";
+    // Rotating help tip shown after the "ready" status (random pick, set from Rust)
+    in-out property <string> help-tip: "";
+    in-out property <[string]> drive-options: [I18n.drive_all];
+    in-out property <int> selected-drive: 0;
+    in-out property <[string]> sort-options: [I18n.sort_relevance, I18n.sort_name, I18n.sort_path, I18n.sort_time, I18n.sort_size];
+    in-out property <int> selected-sort: 3;
+    in-out property <[string]> order-options: [I18n.order_desc, I18n.order_asc];
+    in-out property <int> selected-order: 0;
+    in-out property <bool> filter-expanded: false;
+    in-out property <[string]> time-presets: [
+        I18n.time_all,
+        I18n.time_today,
+        I18n.time_7days,
+        I18n.time_30days,
+        I18n.time_1year,
+        I18n.time_custom
+    ];
+    in-out property <int> selected-time-preset: 0;
+
+    // Search scope (filename/path/content; multi-select; none = all)
+    in-out property <bool> scope-filename: false;
+    in-out property <bool> scope-path: false;
+    in-out property <bool> scope-content: false;
+    in-out property <string> date-start: "";
+    in-out property <string> date-end: "";
+    in-out property <[string]> directory-options: [I18n.drive_all];
+    in-out property <int> selected-directory: 0;
+
+    // ===== Menus & dialogs =====
+    in-out property <bool> menu-open: false;
+    in-out property <bool> about-visible: false;
+    in-out property <bool> search-syntax-visible: false;
+    in-out property <bool> lang-dialog-visible: false;
+    in-out property <[LangOption]> ocr-lang-options;
+    in-out property <bool> ocr-lang-can-confirm: false;
+    in-out property <string> app-version: "0.1.0";
+    in-out property <string> lang-dialog-message: "";
+
+    // ===== UI language (shown inline in the Settings dialog) =====
+    in-out property <[LangOption]> ui-lang-options;
+    in-out property <string> ui-lang-message: "";
+
+    // ===== Settings dialog =====
+    in-out property <bool> settings-dialog-visible: false;
+    in-out property <string> current-lang-name: "";
+
+    // ===== Extractor config dialog =====
+    in-out property <bool> extractor-dialog-visible: false;
+    // Feature 1: built-in extension toggles (independent bool props)
+    in-out property <bool> ext-builtin-xlsx: true;
+    in-out property <bool> ext-builtin-xls: true;
+    in-out property <bool> ext-builtin-xlsb: true;
+    in-out property <bool> ext-builtin-docx: true;
+    in-out property <bool> ext-builtin-doc: true;
+    in-out property <bool> ext-builtin-pptx: true;
+    in-out property <bool> ext-builtin-ppt: true;
+    in-out property <bool> ext-builtin-pdf: true;
+    // Feature 2: text extensions (comma-separated, e.g. "txt,md,csv")
+    in-out property <string> ext-text-input: "";
+    // Feature 3: custom command list
+    in-out property <[ExtCommand]> ext-unknown-commands;
+    // Feature 3: new command input
+    in-out property <string> ext-new-ext: "";
+    in-out property <string> ext-new-cmd: "";
+
+    // ===== Index content viewer dialog =====
+    in-out property <bool> content-dialog-visible: false;
+    in-out property <string> content-dialog-title: "";
+    in-out property <string> content-dialog-text: "";
+    in-out property <bool> content-dialog-is-pdf: false;
+
+    // ===== Index fail-log dialog =====
+    in-out property <bool> fail-log-visible: false;
+    in-out property <string> fail-log-text: "";
+    in-out property <int> fail-log-count: 0;
+    in-out property <string> fail-log-status: "";
+    in-out property <bool> fail-log-busy: false;
+
+    in-out property <length> col-name-width: 250px;
+    in-out property <length> col-path-width: 400px;
+    in-out property <length> col-size-width: 80px;
+    in-out property <length> col-time-width: 150px;
+
+    // ===== Search history =====
+    in-out property <string> search-query-text: "";   // Search box text, two-way bound to TextInput
+    in-out property <[string]> search-history;        // History list (max 50 entries)
+    in-out property <bool> history-dropdown-visible: false;
+
+    callback search(string, int, int, int);
+    callback open-file(string);
+    callback open-folder(string);
+    callback show-context-menu(string);
+    callback sort-by-column(int);
+    callback re-sort-current-results();
+    callback save-column-widths(length, length, length, length);
+    callback choose-directory();
+    callback apply-filters();
+    callback open-about();
+    callback close-about();
+    // Menu: create a new independent search window
+    callback new-search-window();
+    callback open-search-syntax();
+    callback close-search-syntax();
+    callback open-ocr-lang();
+    callback cancel-ocr-lang();
+    callback toggle-lang(int);
+    callback confirm-ocr-lang();
+    callback open-fail-log();
+    callback close-fail-log();
+    callback retry-fail-log();
+    callback copy-fail-log();
+    callback open-fail-log-notepad();
+    callback show-content(string);
+    callback close-content();
+    callback toggle-history-dropdown();
+    callback close-history-dropdown();
+    callback select-history(string);
+    callback clear-history();
+    callback save-history-now(string);
+
+    // Extractor config
+    callback open-extractor-config();
+    callback close-extractor-config();
+    callback save-extractor-config();
+    callback add-unknown-command();
+    callback remove-unknown-command(int);
+    pure callback format-status-text(string) -> string;
+    // Esc key minimizes to system tray
+    callback minimize-to-tray();
+
+    // Rotate the bottom-bar help tip (Rust picks a random one)
+    callback next-help-tip();
+
+    // Settings dialog (contains the UI language list inline)
+    callback open-settings();
+    callback select-ui-lang(int);
+    callback confirm-ui-lang();
+    callback open-lang-folder();
+
+    // Called from Rust to focus the search box
+    callback focus-search();
+    focus-search => {
+        search-input.request-focus();
+    }
+
+    // Highlight when filters active: dir/time/sort/order non-default, or 1-2 scope boxes ticked (0 or 3 = all)
+    property <bool> has-active-filters: (
+        root.selected-time-preset != 0
+        || root.selected-directory != 0
+        || root.selected-sort != 3
+        || root.selected-order != 0
+        || (root.scope-filename != root.scope-path || root.scope-path != root.scope-content));
+
+    pure function get-sort-icon(col: int, cur: int, ord: int) -> string {
+        if (col != cur) { return ""; }
+        return ord == 1 ? " ↑" : " ↓";
+    }
+
+    // ===== Main vertical layout =====
+    // Re-pick a random help tip every 30s (text chosen by Rust from the current language pack)
+    Timer {
+        interval: 30000ms;
+        running: true;
+        triggered() => { root.next-help-tip(); }
+    }
+
+    // FocusScope captures the Esc key (Slint 1.17 key-pressed only fires on focusable elements like FocusScope)
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.minimize-to-tray();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            padding: 8px;
+            spacing: 12px;
+
+            // Search bar
+            Rectangle {
+                height: filter-expanded ? (root.selected-time-preset == 5 ? 176px : 138px) : 58px;
+                background: #23233a;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #35354e;
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 6px;
+
+                    // Main search row
+                    HorizontalLayout {
+                        width: 100%;
+                        spacing: 10px;
+
+                        search-input := Rectangle {
+                            horizontal-stretch: 1;
+                            background: #1e1e2e;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: #35354e;
+
+                            // Callback from root component to focus the inner TextInput
+                            callback request-focus();
+                            request-focus => {
+                                search-text.focus();
+                            }
+
+                            search-text := TextInput {
+                                // Two-way bound to root.search-query-text; Rust set_search_query_text can write directly
+                                text <=> root.search-query-text;
+                                font-family: "Segoe UI Emoji";
+                                x: 10px;
+                                y: 0px;
+                                width: parent.width - 44px;
+                                height: parent.height;
+                                vertical-alignment: center;
+                                font-size: 14px;
+                                color: #e0e0e0;
+                                edited => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                                accepted => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); root.save-history-now(root.search-query-text); }
+                            }
+
+                            // Placeholder text (shown only when input box is empty AND IME preedit not active)
+                            // Using `search-text.preedit-text` so that during IME composition (e.g. "wang")
+                            // the preedit text is not overlaid on top of the placeholder.
+                            // Same approach used internally by Slint's official LineEdit (see std-widgets lineedit-base.slint:66).
+                            Text {
+                                x: 10px;
+                                y: 0px;
+                                width: parent.width - 44px;
+                                height: parent.height;
+                                vertical-alignment: center;
+                                font-size: 14px;
+                                color: #666680;
+                                text: (root.search-query-text == "" && search-text.preedit-text == "") ? I18n.search_placeholder : "";
+                            }
+
+                            // History dropdown button (embedded at right of search box)
+                            Rectangle {
+                                x: parent.width - 30px;
+                                width: 30px;
+                                height: parent.height;
+                                background: history-btn.has-hover ? #2a2a40 : transparent;
+                                Text {
+                                    text: "▾";
+                                    font-family: "Segoe UI Emoji";
+                                    color: root.history-dropdown-visible ? #6db3ff : #a0a0c0;
+                                    font-size: 16px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                history-btn := TouchArea {
+                                    width: 100%;
+                                    height: 100%;
+                                    clicked => { root.toggle-history-dropdown(); }
+                                }
+                            }
+                        }
+
+                        // Filter button (three-bar icon, moved to right)
+                        Rectangle {
+                            property <bool> active: root.has-active-filters || root.filter-expanded;
+                            width: 36px;
+                            height: 40px;
+                            border-radius: 5px;
+                            background: filter_btn.has-hover ? (active ? #3a5f8f : #35354e) : (active ? #2a5080 : #2a2a3c);
+                            border-width: 1px;
+                            border-color: active ? #4a7fc0 : #45455e;
+
+                            Rectangle {
+                                x: 9px;
+                                y: 14px;
+                                width: 18px;
+                                height: 2px;
+                                background: parent.active ? #6db3ff : #d0d0e0;
+                            }
+
+                            Rectangle {
+                                x: 9px;
+                                y: 19px;
+                                width: 18px;
+                                height: 2px;
+                                background: parent.active ? #6db3ff : #d0d0e0;
+                            }
+
+                            Rectangle {
+                                x: 9px;
+                                y: 24px;
+                                width: 18px;
+                                height: 2px;
+                                background: parent.active ? #6db3ff : #d0d0e0;
+                            }
+
+                            filter_btn := TouchArea {
+                                clicked => { root.filter-expanded = !root.filter-expanded; }
+                            }
+                        }
+
+                        // Menu/settings button (gear icon)
+                        Rectangle {
+                            width: 36px;
+                            height: 40px;
+                            border-radius: 5px;
+                            background: menu-btn.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: "⚙";
+                                color: #d0d0e0;
+                                font-size: 16px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            menu-btn := TouchArea {
+                                clicked => { root.menu-open = !root.menu-open; }
+                            }
+                        }
+                    }
+
+                    // Filter row (collapsible, two-row layout)
+                    if filter-expanded: VerticalLayout {
+                        spacing: 8px;
+                        padding-left: 6px;
+                        padding-right: 4px;
+
+                        // Row 1: directory + scope
+                        HorizontalLayout {
+                            spacing: 10px;
+
+                            Text {
+                                text: I18n.filter_directory;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 32px;
+                            }
+
+                            directory-combo := ComboBox {
+                                model: root.directory-options;
+                                current-index <=> root.selected-directory;
+                                horizontal-stretch: 1;
+                                min-width: 120px;
+                                selected => {
+                                    if (root.selected-directory == root.directory-options.length - 1) {
+                                        root.choose-directory();
+                                    } else {
+                                        root.apply-filters();
+                                    }
+                                }
+                            }
+
+                            // Divider
+                            Rectangle {
+                                width: 1px;
+                                background: #3a3a55;
+                                vertical-stretch: 1;
+                            }
+
+                            Text {
+                                text: I18n.filter_scope;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 32px;
+                            }
+
+                            CheckBox {
+                                text: I18n.filter_filename;
+                                checked <=> root.scope-filename;
+                                toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                            }
+
+                            CheckBox {
+                                text: I18n.filter_path;
+                                checked <=> root.scope-path;
+                                toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                            }
+
+                            CheckBox {
+                                text: I18n.filter_content;
+                                checked <=> root.scope-content;
+                                toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                            }
+                        }
+
+                        // Row 2: time + sort
+                        HorizontalLayout {
+                            spacing: 10px;
+
+                            Text {
+                                text: I18n.filter_time;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 32px;
+                            }
+
+                            time-preset-combo := ComboBox {
+                                model: root.time-presets;
+                                current-index <=> root.selected-time-preset;
+                                width: 120px;
+                                selected => { root.apply-filters(); }
+                            }
+
+                            // Divider
+                            Rectangle {
+                                width: 1px;
+                                background: #3a3a55;
+                                vertical-stretch: 1;
+                            }
+
+                            Text {
+                                text: I18n.filter_sort;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 32px;
+                            }
+
+                            sort-combo := ComboBox {
+                                model: root.sort-options;
+                                current-index <=> root.selected-sort;
+                                width: 110px;
+                                selected => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                            }
+
+                            Text {
+                                text: I18n.filter_order;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 32px;
+                            }
+
+                            order-combo := ComboBox {
+                                model: root.order-options;
+                                current-index <=> root.selected-order;
+                                width: 80px;
+                                selected => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        // Row 3: custom dates (shown only when "custom" time is selected)
+                        if root.selected-time-preset == 5: HorizontalLayout {
+                            spacing: 8px;
+                            padding-left: 42px;
+
+                            LineEdit {
+                                text <=> root.date-start;
+                                placeholder-text: I18n.date_start_ph;
+                                width: 140px;
+                                edited => { root.apply-filters(); }
+                            }
+
+                            Text {
+                                text: I18n.filter_to;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                width: 24px;
+                                horizontal-alignment: center;
+                            }
+
+                            LineEdit {
+                                text <=> root.date-end;
+                                placeholder-text: I18n.date_end_ph;
+                                width: 140px;
+                                edited => { root.apply-filters(); }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Results area
+            Rectangle {
+                vertical-stretch: 1;
+                background: #23233a;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #35354e;
+                VerticalLayout {
+                    spacing: 0px;
+
+                    // Fixed header (scrolls horizontally in sync with content)
+                    Rectangle {
+                        height: 32px;
+                        background: #2a2a42;
+                        clip: true;
+
+                        Rectangle {
+                            x: result-flick.viewport-x;
+                            width: result-flick.viewport-width;
+                            height: 100%;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 0px;
+
+                                // File name column
+                                Rectangle {
+                                    width: root.col-name-width;
+                                    TouchArea {
+                                        clicked => { root.sort-by-column(1); }
+                                        mouse-cursor: pointer;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            text: I18n.col_name + root.get-sort-icon(1, root.selected-sort, root.selected-order);
+                                            color: #c0c0d8;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+
+                                // Column resize handle
+                                Rectangle {
+                                    width: 12px;
+                                    dh1 := TouchArea {
+                                        mouse-cursor: ew-resize;
+                                        width: 100%;
+                                        height: 100%;
+                                        property <length> dh1_sx;
+                                        property <length> dh1_sw;
+                                        property <bool> dh1_dd: false;
+                                        pointer-event(e) => {
+                                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                                dh1_dd = true;
+                                                dh1_sx = self.mouse-x + self.absolute-position.x;
+                                                dh1_sw = root.col-name-width;
+                                            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                                if (dh1_dd) { dh1_dd = false; root.save-column-widths(root.col-name-width, root.col-path-width, root.col-size-width, root.col-time-width); }
+                                            }
+                                        }
+                                        moved => {
+                                            if (dh1_dd) { root.col-name-width = max(100px, dh1_sw + (self.mouse-x + self.absolute-position.x) - dh1_sx); }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 2px;
+                                        background: dh1.has-hover || dh1.dh1_dd ? #6060a0 : #404060;
+                                        x: 5px;
+                                    }
+                                }
+
+                                // Path column
+                                Rectangle {
+                                    width: root.col-path-width;
+                                    TouchArea {
+                                        clicked => { root.sort-by-column(2); }
+                                        mouse-cursor: pointer;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            text: I18n.col_path + root.get-sort-icon(2, root.selected-sort, root.selected-order);
+                                            color: #c0c0d8;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+
+                                // Column resize handle
+                                Rectangle {
+                                    width: 12px;
+                                    dh2 := TouchArea {
+                                        mouse-cursor: ew-resize;
+                                        width: 100%;
+                                        height: 100%;
+                                        property <length> dh2_sx;
+                                        property <length> dh2_sw;
+                                        property <bool> dh2_dd: false;
+                                        pointer-event(e) => {
+                                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                                dh2_dd = true;
+                                                dh2_sx = self.mouse-x + self.absolute-position.x;
+                                                dh2_sw = root.col-path-width;
+                                            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                                if (dh2_dd) { dh2_dd = false; root.save-column-widths(root.col-name-width, root.col-path-width, root.col-size-width, root.col-time-width); }
+                                            }
+                                        }
+                                        moved => {
+                                            if (dh2_dd) { root.col-path-width = max(100px, dh2_sw + (self.mouse-x + self.absolute-position.x) - dh2_sx); }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 2px;
+                                        background: dh2.has-hover || dh2.dh2_dd ? #6060a0 : #404060;
+                                        x: 5px;
+                                    }
+                                }
+
+                                // Size column
+                                Rectangle {
+                                    width: root.col-size-width;
+                                    TouchArea {
+                                        clicked => { root.sort-by-column(4); }
+                                        mouse-cursor: pointer;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            text: I18n.col_size + root.get-sort-icon(4, root.selected-sort, root.selected-order);
+                                            color: #c0c0d8;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+
+                                // Column resize handle
+                                Rectangle {
+                                    width: 12px;
+                                    dh3 := TouchArea {
+                                        mouse-cursor: ew-resize;
+                                        width: 100%;
+                                        height: 100%;
+                                        property <length> dh3_sx;
+                                        property <length> dh3_sw;
+                                        property <bool> dh3_dd: false;
+                                        pointer-event(e) => {
+                                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                                dh3_dd = true;
+                                                dh3_sx = self.mouse-x + self.absolute-position.x;
+                                                dh3_sw = root.col-size-width;
+                                            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                                if (dh3_dd) { dh3_dd = false; root.save-column-widths(root.col-name-width, root.col-path-width, root.col-size-width, root.col-time-width); }
+                                            }
+                                        }
+                                        moved => {
+                                            if (dh3_dd) { root.col-size-width = max(60px, dh3_sw + (self.mouse-x + self.absolute-position.x) - dh3_sx); }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 2px;
+                                        background: dh3.has-hover || dh3.dh3_dd ? #6060a0 : #404060;
+                                        x: 5px;
+                                    }
+                                }
+
+                                // Modified time column
+                                Rectangle {
+                                    width: root.col-time-width;
+                                    TouchArea {
+                                        clicked => { root.sort-by-column(3); }
+                                        mouse-cursor: pointer;
+                                    }
+
+                                    Text {
+                                        text: I18n.col_mtime + root.get-sort-icon(3, root.selected-sort, root.selected-order);
+                                        color: #c0c0d8;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Right spacer
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Rectangle {
+                        height: 1px;
+                        background: #35354e;
+                    }
+
+                    // Content area
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clip: true;
+                        result-flick := ListView {
+                            width: 100%;
+                            height: 100%;
+                            viewport-width: max( 
+                            self.width,
+                            root.col-name-width + 12px +
+                                root.col-path-width + 12px +
+                                root.col-size-width + 12px +
+                                root.col-time-width + 24px);
+                            for row in results: Rectangle {
+                                height: 56px;
+                                background: ra.has-hover ? #2a2a42 : transparent;
+                                ra := TouchArea {
+                                    width: 100%;
+                                    height: 100%;
+                                    mouse-cursor: pointer;
+                                    double-clicked => { root.open-file(row.path + "\\" + row.name); }
+                                    pointer-event(event) => {
+                                        if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                                            root.show-context-menu(row.path + "\\" + row.name);
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 0px;
+                                        Rectangle {
+                                            width: root.col-name-width;
+                                            clip: true;
+                                            HorizontalLayout {
+                                                spacing: 0;
+                                                alignment: start;
+                                                Image {
+                                                    source: row.file-icon;
+                                                    width: 18px;
+                                                    height: 18px;
+                                                    vertical-alignment: center;
+                                                }
+                                                Rectangle { width: 6px; }
+                                                for seg in row.name-segments: Text {
+                                                    text: seg.text;
+                                                    color: seg.is-keyword ? #ffd700 : #e8e8f0;
+                                                    font-weight: seg.is-keyword ? 600 : 500;
+                                                    font-size: 14px;
+                                                    vertical-alignment: center;
+                                                    overflow: seg.is-keyword ? clip : elide;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 12px;
+                                        }
+
+                                        Rectangle {
+                                            width: root.col-path-width;
+                                            clip: true;
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                double-clicked => { root.open-folder(row.path); }
+                                                pointer-event(event) => {
+                                                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                                                        root.show-context-menu(row.path + "\\" + row.name);
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 4px;
+                                                alignment: start;
+                                                Text {
+                                                    text: "📁";
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                HorizontalLayout {
+                                                    spacing: 0;
+                                                    alignment: start;
+                                                    for seg in row.path-segments: Text {
+                                                        text: seg.text;
+                                                        color: seg.is-keyword ? #ffd700 : #7a7a98;
+                                                        font-weight: seg.is-keyword ? 500 : 400;
+                                                        font-size: 13px;
+                                                        vertical-alignment: center;
+                                                        overflow: seg.is-keyword ? clip : elide;
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 12px;
+                                        }
+
+                                        Rectangle {
+                                            width: root.col-size-width;
+                                            Text {
+                                                text: row.size;
+                                                color: #9898b8;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                horizontal-alignment: right;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 12px;
+                                        }
+
+                                        Rectangle {
+                                            width: root.col-time-width;
+                                            Text {
+                                                text: row.modified;
+                                                color: #9898b8;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                horizontal-alignment: left;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        // Right spacer
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 20px;
+                                        clip: true;
+                                        TouchArea {
+                                            width: 100%;
+                                            height: 100%;
+                                            mouse-cursor: pointer;
+                                            double-clicked => { root.show-content(row.path + "\\" + row.name); }
+                                            pointer-event(event) => {
+                                                if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                                                    root.show-context-menu(row.path + "\\" + row.name);
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 0;
+                                            alignment: start;
+                                            for seg in row.snippet-segments: Text {
+                                                text: seg.text;
+                                                color: seg.is-keyword ? #ffd700 : #6a6a88;
+                                                font-weight: seg.is-keyword ? 500 : 400;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                overflow: seg.is-keyword ? clip : elide;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 1px;
+                                    background: #2d2d45;
+                                    y: parent.height - 1px;
+                                }
+                            }
+                        }
+
+                        // Vertical scrollbar
+                        Rectangle {
+                            x: parent.width - 8px;
+                            width: 8px;
+                            height: parent.height;
+                            visible: result-flick.viewport-height > result-flick.height;
+                            background: #1a1a2880;
+
+                            property <length> thumb-h: max(30px, self.height * self.height / max(result-flick.viewport-height, 1px));
+                            property <length> thumb-y: -result-flick.viewport-y * (self.height - thumb-h) / max(result-flick.viewport-height - self.height, 1px);
+
+                            Rectangle {
+                                y: parent.thumb-y;
+                                x: 1px;
+                                width: 6px;
+                                height: parent.thumb-h;
+                                background: #6060a0;
+                                border-radius: 3px;
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                property <bool> dragging: false;
+                                property <length> drag-start-y;
+                                property <length> drag-start-vy;
+
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                        dragging = true;
+                                        drag-start-y = self.mouse-y;
+                                        drag-start-vy = result-flick.viewport-y;
+                                    } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                        dragging = false;
+                                    }
+                                }
+                                moved => {
+                                    if (dragging) {
+                                        if (parent.height - parent.thumb-h > 0 && result-flick.viewport-height - result-flick.height > 0) {
+                                            result-flick.viewport-y = min(max(drag-start-vy - (self.mouse-y - drag-start-y) * (result-flick.viewport-height - result-flick.height) / (parent.height - parent.thumb-h), -(result-flick.viewport-height - result-flick.height)), 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Horizontal scrollbar
+                        Rectangle {
+                            y: parent.height - 8px;
+                            width: parent.width;
+                            height: 8px;
+                            visible: result-flick.viewport-width > result-flick.width;
+                            background: #1a1a2880;
+
+                            property <length> thumb-w: max(30px, self.width * self.width / max(result-flick.viewport-width, 1px));
+                            property <length> thumb-x: -result-flick.viewport-x * (self.width - thumb-w) / max(result-flick.viewport-width - self.width, 1px);
+
+                            Rectangle {
+                                x: parent.thumb-x;
+                                y: 1px;
+                                width: parent.thumb-w;
+                                height: 6px;
+                                background: #6060a0;
+                                border-radius: 3px;
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                property <bool> dragging: false;
+                                property <length> drag-start-x;
+                                property <length> drag-start-vx;
+
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                        dragging = true;
+                                        drag-start-x = self.mouse-x;
+                                        drag-start-vx = result-flick.viewport-x;
+                                    } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                        dragging = false;
+                                    }
+                                }
+                                moved => {
+                                    if (dragging) {
+                                        if (parent.width - parent.thumb-w > 0 && result-flick.viewport-width - result-flick.width > 0) {
+                                            result-flick.viewport-x = min(max(drag-start-vx - (self.mouse-x - drag-start-x) * (result-flick.viewport-width - result-flick.width) / (parent.width - parent.thumb-w), -(result-flick.viewport-width - result-flick.width)), 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom status bar
+            Rectangle {
+                height: 32px;
+                background: #23233a;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: #35354e;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+
+                    // Left cluster: "ready" status + rotating help tip
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        Text {
+                            text: root.format-status-text(root.status-text);
+                            color: #a0a0c0;
+                            font-size: 12px;
+                            font-family: "Segoe UI Emoji";
+                            vertical-alignment: center;
+                        }
+
+                        // Help tip appears after "ready" only while idle
+                        if root.status-text == I18n.status_ready: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 4px;
+                                height: 4px;
+                                border-radius: 2px;
+                                background: #6a6a88;
+                            }
+                        }
+                        if root.status-text == I18n.status_ready: Text {
+                            text: root.help-tip;
+                            color: #8a8aa8;
+                            font-size: 12px;
+                            font-family: "Segoe UI Emoji";
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    if root.sync-status != "": HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "⏱";
+                            color: #6c9bd1;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: root.sync-status;
+                            color: #6c9bd1;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    Text {
+                        text: "EveryDoc v" + root.app-version;
+                        color: #5a5a78;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+
+        // ===== Search history dropdown overlay =====
+        if root.history-dropdown-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+
+            // Click outside to close overlay
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                clicked => { root.close-history-dropdown(); }
+            }
+
+            // History list container (absolutely positioned below search box)
+            Rectangle {
+                x: 14px;
+                y: 54px;
+                width: root.width - 120px;
+                // Empty state needs room for the placeholder + clear button (~100px).
+                // Non-empty state scales with item count (max 320px → virtualized scroll).
+                // Floor of 91px accounts for ListView's built-in min-height (50px)
+                // + divider (1) + clear button (32) + padding (8) so a single-item
+                // list still has enough room and the clear button isn't clipped.
+                height: root.search-history.length == 0
+                    ? 110px
+                    : min(320px, max(91px, root.search-history.length * 32px + 41px));
+                background: #2a2a42;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: #45455e;
+                clip: true;
+
+                // Block outer TouchArea from passing clicks through to empty list area
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => {}
+                }
+
+                VerticalLayout {
+                    padding: 4px;
+                    spacing: 0px;
+
+                    // History list — hidden when empty
+                    if root.search-history.length > 0: ListView {
+                        vertical-stretch: 1;
+                        for item[i] in root.search-history: Rectangle {
+                            height: 32px;
+                            background: hist-item.has-hover ? #35356a : transparent;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Text {
+                                    text: "🕘";
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: item;
+                                    color: #d0d0e0;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+
+                            hist-item := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.select-history(item); }
+                            }
+                        }
+                    }
+
+                    // Empty state — only when no history. Takes the stretch slot
+                    // so the clear button below sits at the bottom of the panel.
+                    if root.search-history.length == 0: Rectangle {
+                        vertical-stretch: 1;
+                        Text {
+                            text: I18n.history_empty;
+                            color: #666680;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Divider
+                    Rectangle {
+                        height: 1px;
+                        background: #45455e;
+                    }
+
+                    // Clear all history button (always visible — no-op when empty)
+                    Rectangle {
+                        height: 32px;
+                        background: clear-hist-btn.has-hover ? #5a2a3a : transparent;
+                        Text {
+                            text: I18n.history_clear;
+                            color: #ff8080;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        clear-hist-btn := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.clear-history(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Menu popup layer =====
+        if root.menu-open: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+
+            // Click blank area to close menu
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                clicked => { root.menu-open = false; }
+            }
+
+            // Menu item container
+            Rectangle {
+                x: parent.width - self.width - 16px;
+                y: 54px;
+                // Width adapts to the longest localized menu label: the layout's
+                // preferred-width is driven purely by the item texts (emoji +
+                // spacing + padding), so short languages (zh) stay compact while
+                // long ones (e.g. English) stretch the menu instead of clipping.
+                width: max(180px, menu-list.preferred-width);
+                height: max(240px, menu-list.preferred-height);
+                background: #2a2a42;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: #45455e;
+                clip: true;
+
+                VerticalLayout {
+                    menu-list := VerticalLayout {
+                        padding: 4px;
+                        spacing: 0px;
+
+                    // New search window
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-newwin.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "🆕";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_new_window;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-newwin := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.new-search-window(); }
+                        }
+                    }
+
+                    // UI language
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-uilang.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "🌐";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_language;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-uilang := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-settings(); }
+                        }
+                    }
+
+                    // Extractor config
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-extcfg.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "🔧";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_extractor;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-extcfg := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-extractor-config(); }
+                        }
+                    }
+
+                    // Change OCR language
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-lang.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "🌐";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_ocr;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-lang := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-ocr-lang(); }
+                        }
+                    }
+
+                    // Indexing failure log
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-faillog.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "📊";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_stats;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-faillog := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-fail-log(); }
+                        }
+                    }
+
+                    // Search syntax
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-syntax.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "📖";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_syntax;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-syntax := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-search-syntax(); }
+                        }
+                    }
+
+                    // About EveryDoc
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 4px;
+                        background: menu-about.has-hover ? #35356a : transparent;
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "ℹ";
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: I18n.menu_about;
+                                color: #d0d0e0;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        menu-about := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.menu-open = false; root.open-about(); }
+                        }
+                    }
+                }
+                }
+            }
+        }
+
+        // ===== About dialog =====
+        if root.about-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 360px;
+                height: 220px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 28px;
+                    spacing: 14px;
+                    alignment: center;
+
+                    Text {
+                        text: "📄 EveryDoc";
+                        color: #e8e8f0;
+                        font-size: 24px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: I18n.about_desc;
+                        color: #a0a0c0;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: I18n.about_version + " " + root.app-version;
+                        color: #7a7a98;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+
+                    // Confirm button (centered)
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 36px;
+                            width: 100px;
+                            border-radius: 6px;
+                            background: about-ok.has-hover ? #2a5080 : #1a4070;
+                            border-width: 1px;
+                            border-color: #4a7fc0;
+                            Text {
+                                text: I18n.about_ok;
+                                color: #e8e8f0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            about-ok := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.close-about(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Search syntax dialog =====
+        if root.search-syntax-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 520px;
+                height: 460px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: I18n.syntax_title;
+                        color: #e8e8f0;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1a1a28;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        clip: true;
+
+                        syntax-flick := Flickable {
+                            width: 100%;
+                            height: 100%;
+                            viewport-width: self.width;
+                            viewport-height: syntax-text.preferred-height;
+
+                            syntax-text := Text {
+                                width: syntax-flick.width - 24px;
+                                x: 8px;
+                                text: I18n.syntax_body;
+                                color: #c0c0d8;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        Rectangle {
+                            x: parent.width - 8px;
+                            width: 8px;
+                            height: parent.height;
+                            visible: syntax-flick.viewport-height > syntax-flick.height;
+                            background: #1a1a2880;
+
+                            property <length> thumb-h: max(30px, self.height * self.height / max(syntax-flick.viewport-height, 1px));
+                            property <length> thumb-y: -syntax-flick.viewport-y * (self.height - thumb-h) / max(syntax-flick.viewport-height - self.height, 1px);
+
+                            Rectangle {
+                                y: parent.thumb-y;
+                                x: 1px;
+                                width: 6px;
+                                height: parent.thumb-h;
+                                background: #6060a0;
+                                border-radius: 3px;
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                property <bool> dragging: false;
+                                property <length> drag-start-y;
+                                property <length> drag-start-vy;
+
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                        dragging = true;
+                                        drag-start-y = self.mouse-y;
+                                        drag-start-vy = syntax-flick.viewport-y;
+                                    } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                        dragging = false;
+                                    }
+                                }
+                                moved => {
+                                    if (dragging) {
+                                        if (parent.height - parent.thumb-h > 0 && syntax-flick.viewport-height - syntax-flick.height > 0) {
+                                            syntax-flick.viewport-y = min(max(drag-start-vy - (self.mouse-y - drag-start-y) * (syntax-flick.viewport-height - syntax-flick.height) / (parent.height - parent.thumb-h), -(syntax-flick.viewport-height - syntax-flick.height)), 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: syntax-close.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.faillog_close;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            syntax-close := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.close-search-syntax(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Index content viewer dialog =====
+        if root.content-dialog-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 800px;
+                height: 600px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: root.content-dialog-title;
+                        color: #e8e8f0;
+                        font-size: 16px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1a1a28;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        clip: true;
+
+                        content-flick := Flickable {
+                            width: 100%;
+                            height: 100%;
+                            viewport-width: self.width;
+                            viewport-height: content-text.preferred-height;
+
+                            content-text := Text {
+                                width: content-flick.width - 24px;
+                                x: 8px;
+                                text: root.content-dialog-text;
+                                color: #c0c0d8;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // Vertical scrollbar
+                        Rectangle {
+                            x: parent.width - 8px;
+                            width: 8px;
+                            height: parent.height;
+                            visible: content-flick.viewport-height > content-flick.height;
+                            background: #1a1a2880;
+
+                            property <length> thumb-h: max(30px, self.height * self.height / max(content-flick.viewport-height, 1px));
+                            property <length> thumb-y: -content-flick.viewport-y * (self.height - thumb-h) / max(content-flick.viewport-height - self.height, 1px);
+
+                            Rectangle {
+                                y: parent.thumb-y;
+                                x: 1px;
+                                width: 6px;
+                                height: parent.thumb-h;
+                                background: #6060a0;
+                                border-radius: 3px;
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                property <bool> dragging: false;
+                                property <length> drag-start-y;
+                                property <length> drag-start-vy;
+
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                        dragging = true;
+                                        drag-start-y = self.mouse-y;
+                                        drag-start-vy = content-flick.viewport-y;
+                                    } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                        dragging = false;
+                                    }
+                                }
+                                moved => {
+                                    if (dragging) {
+                                        if (parent.height - parent.thumb-h > 0 && content-flick.viewport-height - content-flick.height > 0) {
+                                            content-flick.viewport-y = min(max(drag-start-vy - (self.mouse-y - drag-start-y) * (content-flick.viewport-height - content-flick.height) / (parent.height - parent.thumb-h), -(content-flick.viewport-height - content-flick.height)), 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Close button
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: content-close.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.faillog_close;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            content-close := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.close-content(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Index statistics dialog =====
+        if root.fail-log-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            // Swallow clicks outside the dialog (and on empty areas inside it) so
+            // they neither close the dialog nor leak through to the main window.
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 780px;
+                height: 540px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: I18n.stats_title;
+                        color: #e8e8f0;
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: root.fail-log-status == ""
+                            ? I18n.stats_desc
+                            : root.fail-log-status;
+                        color: root.fail-log-status == "" ? #8a8aa8 : #9ab8e8;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    // Statistics report as plain text (fast): ScrollView + Text.
+                    // No TextEdit — plain text layout renders quickly even for
+                    // dozens of lines, scrolls via the built-in scrollbar.
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1a1a28;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        clip: true;
+
+                        ScrollView {
+                            x: 8px;
+                            y: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height - 16px;
+
+                            Text {
+                                text: root.fail-log-text;
+                                width: parent.width - 12px;
+                                color: #c0c0d8;
+                                font-size: 13px;
+                                font-family: "Consolas";
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        // Open the failure log in Notepad (Windows native edit control:
+                        // smooth scrolling AND cross-line drag-select).
+                        Rectangle {
+                            width: 140px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: faillog-notepad.has-hover ? #2a2a40 : #26263a;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.stats_open_faillog;
+                                color: #b0b0d0;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            faillog-notepad := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.open-fail-log-notepad(); }
+                            }
+                        }
+
+                        // Copy the statistics report
+                        Rectangle {
+                            width: 140px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: faillog-copyall.has-hover ? #2a2a40 : #26263a;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.stats_copy;
+                                color: #b0b0d0;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            faillog-copyall := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.copy-fail-log(); }
+                            }
+                        }
+
+                        // Retry all failed files
+                        Rectangle {
+                            width: 120px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: faillog-retry.has-hover ? #2a5080 : #1a4070;
+                            border-width: 1px;
+                            border-color: #4a7fc0;
+                            Text {
+                                text: root.fail-log-busy ? I18n.stats_retry_busy : I18n.stats_retry;
+                                color: #e8e8f0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            faillog-retry := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                enabled: !root.fail-log-busy;
+                                clicked => { root.retry-fail-log(); }
+                            }
+                        }
+
+                        // Close
+                        Rectangle {
+                            width: 90px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: faillog-close.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.faillog_close;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            faillog-close := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.close-fail-log(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== OCR language picker =====
+        if root.lang-dialog-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            // Swallow clicks on empty areas (outside dialog or inside padding) —
+            // dialog only closes via Cancel/OK buttons.
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 420px;
+                height: 420px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: I18n.ocr_title;
+                        color: #e8e8f0;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: I18n.ocr_hint;
+                        color: #7a7a98;
+                        font-size: 12px;
+                    }
+
+                    // Language list
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1a1a28;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        clip: true;
+
+                        Flickable {
+                            width: 100%;
+                            height: 100%;
+                            viewport-width: self.width;
+                            viewport-height: lang-list-inner.preferred-height;
+
+                            VerticalLayout {
+                                lang-list-inner := VerticalLayout {
+                                    padding: 6px;
+                                    spacing: 2px;
+
+                                    for lang[i] in root.ocr-lang-options: Rectangle {
+                                        height: 38px;
+                                        border-radius: 6px;
+                                        // Selection is conveyed by the ■/□ glyph only —
+                                        // no background tint on selected rows.
+                                        background: lang-ta.has-hover ? #2a2a42 : transparent;
+
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 10px;
+
+                                            Text {
+                                                // Use ■ / □ (BLACK/WHITE SQUARE) — the most
+                                                // fundamental geometric glyphs, guaranteed
+                                                // to render in every font (☑/☐ and even ✓
+                                                // fall back to tofu in the default Windows font).
+                                                text: lang.selected ? "■" : "□";
+                                                color: lang.selected ? #6db3ff : #a0a0c0;
+                                                font-size: 16px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Text {
+                                                text: lang.display;
+                                                color: #d0d0e0;
+                                                font-size: 14px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                            }
+
+                                            Text {
+                                                text: lang.code;
+                                                color: #5a5a78;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        lang-ta := TouchArea {
+                                            width: 100%;
+                                            height: 100%;
+                                            clicked => { root.toggle-lang(i); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Message hint (e.g. language data not found)
+                    if root.lang-dialog-message != "": Rectangle {
+                        height: 28px;
+                        background: #3a2a2a;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: #6a3a3a;
+                        Text {
+                            text: root.lang-dialog-message;
+                            color: #e0a0a0;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    // Button row
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        // Cancel button
+                        Rectangle {
+                            min-width: 80px;
+                            height: 40px;
+                            border-radius: 8px;
+                            background: lang-cancel.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.lang_cancel;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            lang-cancel := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.cancel-ocr-lang(); }
+                            }
+                        }
+
+                        // Confirm button
+                        Rectangle {
+                            min-width: 80px;
+                            height: 40px;
+                            border-radius: 8px;
+                            background: root.ocr-lang-can-confirm ? (lang-confirm.has-hover ? #2a5080 : #1a4070) : #2a2a3c;
+                            border-width: 1px;
+                            border-color: root.ocr-lang-can-confirm ? #4a7fc0 : #45455e;
+                            Text {
+                                text: I18n.lang_confirm;
+                                color: root.ocr-lang-can-confirm ? #e8e8f0 : #5a5a78;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            lang-confirm := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.confirm-ocr-lang(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Extractor config dialog =====
+        if root.extractor-dialog-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            // Swallow clicks on empty areas — dialog only closes via Cancel/Save.
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 540px;
+                height: 520px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+
+                    Text {
+                        text: I18n.extractor_title;
+                        color: #e8e8f0;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: I18n.extractor_desc;
+                        color: #7a7a98;
+                        font-size: 12px;
+                    }
+
+                    // ── Feature 1: known document types ──
+                    Rectangle {
+                        background: #1e1e32;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 6px;
+
+                            Text {
+                                text: I18n.extractor_feat1;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                builtin_ext_xlsx := CheckBox {
+                                    text: "xlsx";
+                                    checked <=> root.ext-builtin-xlsx;
+                                }
+                                builtin_ext_xls := CheckBox {
+                                    text: "xls";
+                                    checked <=> root.ext-builtin-xls;
+                                }
+                                builtin_ext_xlsb := CheckBox {
+                                    text: "xlsb";
+                                    checked <=> root.ext-builtin-xlsb;
+                                }
+                                builtin_ext_docx := CheckBox {
+                                    text: "docx";
+                                    checked <=> root.ext-builtin-docx;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                builtin_ext_doc := CheckBox {
+                                    text: "doc";
+                                    checked <=> root.ext-builtin-doc;
+                                }
+                                builtin_ext_pptx := CheckBox {
+                                    text: "pptx";
+                                    checked <=> root.ext-builtin-pptx;
+                                }
+                                builtin_ext_ppt := CheckBox {
+                                    text: "ppt";
+                                    checked <=> root.ext-builtin-ppt;
+                                }
+                                builtin_ext_pdf := CheckBox {
+                                    text: "pdf";
+                                    checked <=> root.ext-builtin-pdf;
+                                }
+                            }
+                        }
+                    }
+
+                    // ── Feature 2: text file types ──
+                    Rectangle {
+                        background: #1e1e32;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 6px;
+
+                            Text {
+                                text: I18n.extractor_feat2;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: I18n.extractor_ext_label;
+                                    color: #a0a0c0;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                    width: 56px;
+                                }
+
+                                ext_text_input := LineEdit {
+                                    text <=> root.ext-text-input;
+                                    placeholder-text: I18n.extractor_ext_ph;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+
+                    // ── Feature 3: custom commands ──
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1e1e32;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 6px;
+
+                            Text {
+                                text: I18n.extractor_feat3;
+                                color: #a0a0c0;
+                                font-size: 13px;
+                                font-weight: 600;
+                            }
+
+                            // Command list
+                            Rectangle {
+                                vertical-stretch: 1;
+                                background: #1a1a28;
+                                border-radius: 6px;
+                                border-width: 1px;
+                                border-color: #35354e;
+                                clip: true;
+
+                                extcmd_flick := Flickable {
+                                    width: 100%;
+                                    height: 100%;
+                                    viewport-width: self.width;
+                                    viewport-height: extcmd_inner.preferred-height;
+
+                                    VerticalLayout {
+                                        extcmd_inner := VerticalLayout {
+                                            padding: 4px;
+                                            spacing: 2px;
+
+                                            for cmd[i] in root.ext-unknown-commands: Rectangle {
+                                                height: 36px;
+                                                border-radius: 4px;
+                                                background: extcmd-hover.has-hover ? #2a2a42 : transparent;
+
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 8px;
+                                                    spacing: 6px;
+
+                                                    Text {
+                                                        text: cmd.extension;
+                                                        color: #6db3ff;
+                                                        font-size: 13px;
+                                                        font-weight: 600;
+                                                        vertical-alignment: center;
+                                                        width: 60px;
+                                                    }
+
+                                                    Text {
+                                                        text: cmd.command;
+                                                        color: #d0d0e0;
+                                                        font-size: 12px;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        overflow: elide;
+                                                    }
+
+                                                    Rectangle {
+                                                        width: 28px;
+                                                        height: 28px;
+                                                        border-radius: 4px;
+                                                        background: extcmd-del.has-hover ? #5a2a3a : #3a2a3a;
+                                                        Text {
+                                                            text: "✕";
+                                                            color: #ff8080;
+                                                            font-size: 14px;
+                                                            horizontal-alignment: center;
+                                                            vertical-alignment: center;
+                                                        }
+
+                                                        extcmd-del := TouchArea {
+                                                            width: 100%;
+                                                            height: 100%;
+                                                            clicked => { root.remove-unknown-command(i); }
+                                                        }
+                                                    }
+                                                }
+
+                                                extcmd-hover := TouchArea {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // New command input row
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                ext_new_ext := LineEdit {
+                                    text <=> root.ext-new-ext;
+                                    placeholder-text: I18n.extractor_ext_ph2;
+                                    width: 80px;
+                                }
+
+                                ext_new_cmd := LineEdit {
+                                    text <=> root.ext-new-cmd;
+                                    placeholder-text: I18n.extractor_cmd_ph;
+                                    horizontal-stretch: 1;
+                                }
+
+                                Rectangle {
+                                    width: 60px;
+                                    height: 32px;
+                                    border-radius: 5px;
+                                    background: add-cmd-btn.has-hover ? #2a5080 : #1a4070;
+                                    border-width: 1px;
+                                    border-color: #4a7fc0;
+                                    Text {
+                                        text: I18n.extractor_add;
+                                        color: #e8e8f0;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    add-cmd-btn := TouchArea {
+                                        width: 100%;
+                                        height: 100%;
+                                        clicked => { root.add-unknown-command(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── Button row ──
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: extcfg-cancel.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.extractor_cancel;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            extcfg-cancel := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.close-extractor-config(); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 6px;
+                            background: extcfg-save.has-hover ? #2a5080 : #1a4070;
+                            border-width: 1px;
+                            border-color: #4a7fc0;
+                            Text {
+                                text: I18n.extractor_save;
+                                color: #e8e8f0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            extcfg-save := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.save-extractor-config(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Settings dialog (with inline UI language list) =====
+        if root.settings-dialog-visible: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000080;
+
+            // Swallow clicks on the backdrop — the dialog only closes via Cancel.
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 440px;
+                height: 480px;
+                background: #2a2a42;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #45455e;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: I18n.settings_title;
+                        color: #e8e8f0;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    // Current language row
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Text {
+                            text: I18n.settings_current_language;
+                            color: #7a7a98;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: root.current-lang-name;
+                            color: #d0d0e0;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Interface language section title
+                    Text {
+                        text: I18n.lang_title;
+                        color: #a0a0c0;
+                        font-size: 13px;
+                    }
+
+                    // Language list (single select, inline)
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #1a1a28;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #35354e;
+                        clip: true;
+
+                        Flickable {
+                            width: 100%;
+                            height: 100%;
+                            viewport-width: self.width;
+                            viewport-height: settings-lang-list.preferred-height;
+
+                            VerticalLayout {
+                                settings-lang-list := VerticalLayout {
+                                    padding: 6px;
+                                    spacing: 2px;
+
+                                    for lang[i] in root.ui-lang-options: Rectangle {
+                                        height: 34px;
+                                        border-radius: 4px;
+                                        background: set-lang-ta.has-hover ? #2a2a42 : transparent;
+
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 10px;
+
+                                            Text {
+                                                text: lang.selected ? "●" : "○";
+                                                color: lang.selected ? #6db3ff : #a0a0c0;
+                                                font-size: 16px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Text {
+                                                text: lang.display;
+                                                color: #d0d0e0;
+                                                font-size: 14px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                            }
+
+                                            Text {
+                                                text: lang.code;
+                                                color: #5a5a78;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        set-lang-ta := TouchArea {
+                                            width: 100%;
+                                            height: 100%;
+                                            clicked => { root.select-ui-lang(i); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Message hint (e.g. no language packs found)
+                    if root.ui-lang-message != "": Rectangle {
+                        height: 28px;
+                        background: #2a3a2a;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: #3a6a3a;
+                        Text {
+                            text: root.ui-lang-message;
+                            color: #a0e0a0;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    // Button row
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        // Open language folder — secondary action with icon
+                        Rectangle {
+                            // Only `min-width` (Slint forbids width + min-width
+                            // together): the layout sizes the button from its
+                            // content, and this floor keeps it from being
+                            // squeezed to an unreadable sliver in narrow windows.
+                            min-width: 150px;
+                            height: 40px;
+                            border-radius: 8px;
+                            background: settings-folder.has-hover ? #2a2a40 : #26263a;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Text {
+                                    text: "📁";
+                                    font-size: 14px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: I18n.lang_open_folder;
+                                    color: #b0b0d0;
+                                    font-size: 14px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            settings-folder := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.open-lang-folder(); }
+                            }
+                        }
+
+                        // Cancel button
+                        Rectangle {
+                            min-width: 80px;
+                            height: 40px;
+                            border-radius: 8px;
+                            background: settings-close.has-hover ? #35354e : #2a2a3c;
+                            border-width: 1px;
+                            border-color: #45455e;
+                            Text {
+                                text: I18n.lang_cancel;
+                                color: #a0a0c0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            settings-close := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.settings-dialog-visible = false; }
+                            }
+                        }
+
+                        // Confirm button
+                        Rectangle {
+                            min-width: 80px;
+                            height: 40px;
+                            border-radius: 8px;
+                            background: settings-ok.has-hover ? #2a5080 : #1a4070;
+                            border-width: 1px;
+                            border-color: #4a7fc0;
+                            Text {
+                                text: I18n.lang_confirm;
+                                color: #e8e8f0;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            settings-ok := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                clicked => { root.confirm-ui-lang(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } // FocusScope
+}

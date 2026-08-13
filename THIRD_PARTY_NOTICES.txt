@@ -1,0 +1,74 @@
+EveryDoc - Third-Party Notices
+==============================
+
+EveryDoc bundles or links the following third-party components. Each component
+is used under its own license; see below. This file is distributed with the
+binary release and must be kept intact.
+
+--------------------------------------------------------------------------------
+Core engines
+--------------------------------------------------------------------------------
+
+Everything SDK
+  https://www.voidtools.com/
+  License: Freeware. Everything is free for personal and commercial use.
+  The Everything SDK (dlls under resource/) may be freely distributed with
+  applications; see the Everything SDK documentation for details.
+  (c) 2002-2026 voidtools
+
+Apache Tika (via the extractous Rust binding)
+  https://tika.apache.org/
+  License: Apache License 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+GraalVM (native image runtime used by Tika integration)
+  https://www.graalvm.org/
+  License: GraalVM CE is licensed under GPLv2 with the Classpath Exception (GFTC)
+  https://www.graalvm.org/latest/docs/intro/
+
+Tesseract OCR
+  https://github.com/tesseract-ocr/tesseract
+  License: Apache License 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Tantivy (full-text search engine)
+  https://github.com/quickwit-oss/tantivy
+  License: MIT
+
+jieba-rs (Chinese word segmentation)
+  https://github.com/messense/jieba-rs
+  License: MIT
+
+--------------------------------------------------------------------------------
+Rust crates used in this project
+--------------------------------------------------------------------------------
+
+Each crate retains its own license (MIT and/or Apache-2.0 unless noted).
+Full texts are available at each project's repository:
+
+calamine (Excel parsing)        https://github.com/tafia/calamine        MIT
+docx-rs (Word parsing)          https://github.com/cstuvart/docx-rs      MIT
+zip (ZIP container)             https://github.com/zip-rs/zip2           MIT
+quick-xml (XML parsing)         https://github.com/tafia/quick-xml       MIT
+csv (CSV parsing)               https://github.com/BurntSushi/rust-csv   MIT/Unlicense
+encoding_rs (encoding)          https://github.com/hsivonen/encoding_rs  MIT/Apache-2.0
+slint (UI framework)            https://slint.dev/                       GPLv3/Commercial (see note)
+tray-icon (system tray)         https://github.com/tauri-apps/tray-icon  MIT/Apache-2.0
+rusqlite (SQLite)               https://github.com/rusqlite/rusqlite     MIT
+rfd (native dialogs)            https://github.com/PolyMeile/rfd         MIT
+serde / serde_json              https://github.com/serde-rs/serde         MIT/Apache-2.0
+windows-sys (Win32 bindings)    https://github.com/microsoft/windows-rs  MIT/Apache-2.0
+
+NOTE on Slint: Slint is available under GPLv3 for open-source projects or under
+a commercial license. This project is published under the MIT license; verify
+that your use case complies with Slint's licensing terms
+(https://slint.dev/pricing).
+
+--------------------------------------------------------------------------------
+OCR language data (tessdata)
+--------------------------------------------------------------------------------
+
+Trained models bundled under tesseract/tessdata:
+  https://github.com/tesseract-ocr/tessdata
+  License: Apache License 2.0 (models trained on data with permissive licenses;
+  see tessdata repository for details)
