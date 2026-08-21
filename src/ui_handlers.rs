@@ -1974,10 +1974,12 @@ pub fn setup_system_tray() {
     // Double-click tray -> activate most recent window
     tray_icon::TrayIconEvent::set_event_handler(Some(move |event: tray_icon::TrayIconEvent| {
         if let tray_icon::TrayIconEvent::DoubleClick { .. } = event {
-            slint::invoke_from_event_loop(move || {
+            println!("[tray] double-click received");
+            if let Err(e) = slint::invoke_from_event_loop(move || {
                 crate::win_manager::activate_most_recent();
-            })
-            .ok();
+            }) {
+                eprintln!("[tray] invoke_from_event_loop failed: {}", e);
+            }
         }
     }));
 
