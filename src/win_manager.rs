@@ -20,6 +20,7 @@ use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, RECT, ERROR_ALRE
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
 use windows_sys::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, FillRect};
 use windows_sys::Win32::System::Threading::{AttachThreadInput, CreateMutexW};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_MENU};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -287,14 +288,27 @@ fn activate_window(weak: &slint::Weak<MainWindow>) {
             if iconic || hidden {
                 set_cloaked(ptr, true);
                 cloaked = true;
-                ShowWindow(ptr, if iconic { SW_RESTORE } else { SW_SHOW });
+                if iconic {
+                    ShowWindow(ptr, SW_RESTORE);
+                    // Some winit/slint state combinations can leave the window
+                    // iconic right after the first call; retry once so the
+                    // restore is deterministic.
+                    if IsIconic(ptr) != 0 {
+                        ShowWindow(ptr, SW_RESTORE);
+                    }
+                } else {
+                    ShowWindow(ptr, SW_SHOW);
+                }
             }
         }
     }
 
-    // Sync slint-side state (no-ops when already consistent)
-    let _ = app.window().show();
+    // Sync slint-side state BEFORE show(): show() internally runs
+    // update_window_properties(), which re-applies a stale `minimized` flag to
+    // the winit window (ShowWindow(SW_MINIMIZE)) if it is still set, undoing the
+    // native restore above. Clearing it first makes the order deterministic.
     app.window().set_minimized(false);
+    let _ = app.window().show();
 
     // show() may have recreated the native window (hidden windows get destroyed
     // by winit) — pick up the new handle and cloak the fresh surface too.
@@ -352,7 +366,8 @@ pub fn bring_hwnd_to_foreground(hwnd: *mut c_void) {
         let fg_thread = GetWindowThreadProcessId(foreground, std::ptr::null_mut());
         let target_thread = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
 
-        // AttachThreadInput bypasses SetForegroundWindow restriction
+        // AttachThreadInput bypasses the SetForegroundWindow restriction by
+        // sharing the foreground thread's input queue with this thread.
         if fg_thread != target_thread && fg_thread != 0 {
             AttachThreadInput(fg_thread, target_thread, 1);
             AttachThreadInput(target_thread, fg_thread, 1);
@@ -361,7 +376,30 @@ pub fn bring_hwnd_to_foreground(hwnd: *mut c_void) {
         // SW_RESTORE would also un-maximize a maximized window; only use it for
         // actually-minimized windows (handled above).
         ShowWindow(hwnd, SW_SHOW);
-        let _ = SetForegroundWindow(hwnd);
+
+        // Raise the window in the z-order too, so it comes above any window
+        // overlapping it even if the foreground lock blocks a full activation.
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOP,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+
+        // The OS only lets a process set the foreground window when it received
+        // the last input event; right after a tray double-click that belongs to
+        // the shell, so the call above may be refused. Synthesizing an ALT
+        // press/release is the classic, reliable workaround — do that, then
+        // retry the activation.
+        if SetForegroundWindow(hwnd) == 0 {
+            keybd_event(VK_MENU as u8, 0, 0, 0);
+            keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+            let _ = SetForegroundWindow(hwnd);
+        }
 
         if fg_thread != target_thread && fg_thread != 0 {
             AttachThreadInput(fg_thread, target_thread, 0);
