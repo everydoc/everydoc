@@ -1,4 +1,4 @@
-import { LineEdit, ComboBox, CheckBox, ListView, ScrollView } from "std-widgets.slint";
+import { LineEdit, ComboBox, CheckBox, ListView, ScrollView, Palette } from "std-widgets.slint";
 
 export struct SnippetData {
     text: string,
@@ -127,6 +127,14 @@ export component MainWindow inherits Window {
     min-width: 800px;
     min-height: 500px;
     background: #1a1a28;
+
+    // Force built-in widgets (ComboBox/CheckBox/LineEdit) to the dark palette.
+    // std-widgets follows the OS color scheme by default, so on a light-mode
+    // Windows the filter bar ComboBox would render as a white block in this
+    // dark UI. Overriding here keeps every dialog consistent as well.
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
 
     in-out property <[FileRow]> results;
     in-out property <string> status-text: I18n.status_ready;
@@ -506,18 +514,21 @@ export component MainWindow inherits Window {
 
                             CheckBox {
                                 text: I18n.filter_filename;
+                                font-size: 13px;
                                 checked <=> root.scope-filename;
                                 toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
                             }
 
                             CheckBox {
                                 text: I18n.filter_path;
+                                font-size: 13px;
                                 checked <=> root.scope-path;
                                 toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
                             }
 
                             CheckBox {
                                 text: I18n.filter_content;
+                                font-size: 13px;
                                 checked <=> root.scope-content;
                                 toggled => { search(root.search-query-text, root.selected-drive, root.selected-sort, root.selected-order); }
                             }
