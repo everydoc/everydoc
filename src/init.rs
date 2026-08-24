@@ -242,6 +242,44 @@ pub fn sync_all_drives(
     // New drives added dynamically in phase 1 to both drives_lock and local drives.
     let mut drives: Vec<Arc<DriveState>> = drives_lock.read().unwrap().clone();
 
+    // Detect newly available and removed drives every sync cycle.
+    let available_drives: HashSet<char> =
+        crate::scanner::list_available_drives().into_iter().collect();
+    let existing_letters: HashSet<char> = drives.iter().map(|d| d.drive).collect();
+
+    // Add new drives
+    for drive in &available_drives {
+        if !existing_letters.contains(drive) {
+            match DriveState::open(*drive) {
+                Ok(ds) => {
+                    let new_ds = Arc::new(ds);
+                    if let Ok(mut w) = drives_lock.write() {
+                        w.push(new_ds.clone());
+                    }
+                    drives.push(new_ds);
+                    println!("[sync] [{}:] new drive detected, index store created", drive);
+                }
+                Err(e) => {
+                    eprintln!("[sync] [{}:] failed to create index: {}", drive, e);
+                }
+            }
+        }
+    }
+
+    // Remove drives no longer available
+    for drive in existing_letters.difference(&available_drives) {
+        if let Some(ds) = drives.iter().find(|d| d.drive == *drive) {
+            if let Ok(mut indexer) = ds.indexer.try_lock() {
+                indexer.force_close();
+            }
+        }
+        println!("[sync] [{}:] drive removed, cleaning up", drive);
+    }
+    drives.retain(|d| available_drives.contains(&d.drive));
+    if let Ok(mut w) = drives_lock.write() {
+        w.retain(|d| available_drives.contains(&d.drive));
+    }
+
     // Limit threads: keep at least 2 cores for system
     let plan = resources::cpu_plan();
     let num_threads = plan.extractor_threads;
@@ -572,10 +610,18 @@ pub fn sync_all_drives(
     all_plan_data.sort_by_key(|pd| pd.drive);
 
     // Register all drives to SyncProgress at once (single lock, atomic)
-    let all_totals: Vec<(char, usize, usize)> = all_plan_data
+    // Include drives with 0 files so they appear in the progress display.
+    let mut all_totals: Vec<(char, usize, usize)> = all_plan_data
         .iter()
         .map(|pd| (pd.drive, pd.total_scan, pd.to_process.len()))
         .collect();
+    let existing: HashSet<char> = all_totals.iter().map(|(d, _, _)| *d).collect();
+    for d in &drives {
+        if !existing.contains(&d.drive) {
+            all_totals.push((d.drive, 0, 0));
+        }
+    }
+    all_totals.sort_by_key(|(d, _, _)| *d);
 
     let drive_plans: Vec<DrivePlan> = {
         let counters: Vec<Arc<AtomicUsize>> = if let Some(ref p) = sync_progress {

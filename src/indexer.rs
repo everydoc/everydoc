@@ -203,7 +203,10 @@ impl DriveIndexer {
         let writer_threads = resources::cpu_plan().index_writer_threads;
         println!("[resources] Tantivy writer uses {} index thread(s)", writer_threads);
         let writer = index.writer_with_num_threads(writer_threads, 50_000_000)?;
-        let reader = index.reader()?;
+        let reader = index
+            .reader_builder()
+            .reload_policy(tantivy::ReloadPolicy::Manual)
+            .try_into()?;
 
         Ok(Self {
             index,
@@ -231,7 +234,10 @@ impl DriveIndexer {
         index
             .tokenizers()
             .register("ngram1", Ngram1Tokenizer::new());
-        let reader = index.reader()?;
+        let reader = index
+            .reader_builder()
+            .reload_policy(tantivy::ReloadPolicy::Manual)
+            .try_into()?;
         Ok(Self {
             index,
             reader,
